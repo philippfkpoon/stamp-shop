@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>郵票小舖後台</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; max-width: 760px; margin: 24px auto; padding: 0 16px; background: #f7f7f7; }
+    .box { background: #fff; padding: 18px; border-radius: 12px; margin-bottom: 16px; box-shadow: 0 2px 8px rgba(0,0,0,.06); }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    input, select, textarea, button { width: 100%; box-sizing: border-box; padding: 9px 12px; margin-top: 6px; border: 1px solid #ccc; border-radius: 8px; font-size: 14px; }
+    button { background: #1a73e8; color: #fff; border: none; cursor: pointer; font-weight: 600; }
+    button.secondary { background: #5f6368; }
+    .preview { max-width: 240px; max-height: 180px; object-fit: contain; display: block; margin-top: 10px; border: 1px solid #eee; border-radius: 8px; }
+    .item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #eee; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div id="loginBox" class="box">
+    <h2>後台登入</h2>
+    <input id="email" type="email" placeholder="管理員 Email" value="philippfk@yahoo.com.hk" />
+    <input id="password" type="password" placeholder="密碼" />
+    <button id="loginBtn">登入</button>
+    <p id="loginMsg"></p>
+  </div>
+
+  <div id="appBox" class="hidden">
+    <div class="box">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h2>新增 / 辨識郵票</h2>
+        <a href="./index.html">回前台</a>
+      </div>
+
+      <label>手機拍照或選相片（自動壓縮供測試）
+        <input id="photoInput" type="file" accept="image/*" capture="environment" />
+      </label>
+      <img id="preview" class="preview hidden" alt="預覽" />
+
+      <label>或直接貼上外部圖床網址（建議正式上架用）
+        <input id="imageUrl" type="url" placeholder="https://..." />
+      </label>
+
+      <label>AI 辨識結果 JSON（可貼上 AI 回傳的 JSON 後按填入）
+        <textarea id="aiJson" rows="3" placeholder='{"title":"香港 1982 英女皇","country":"Hong Kong","year":1982,"rarity":"常見","ebayPriceRef":"HK$40-60"}'></textarea>
+      </label>
+      <button id="fillAiBtn" type="button" class="secondary">套用 AI JSON 到表單</button>
+
+      <div class="row">
+        <label>郵票名稱 <input id="title" type="text" required /></label>
+        <label>國家／地區 <input id="country" type="text" /></label>
+      </div>
+      <div class="row">
+        <label>年份 <input id="year" type="number" /></label>
+        <label>稀有度 <input id="rarity" type="text" /></label>
+      </div>
+      <div class="row">
+        <label>eBay 參考價 <input id="ebayPriceRef" type="text" /></label>
+        <label>實際售價 (HKD) <input id="sellPrice" type="number" /></label>
+      </div>
+      <label>狀態
+        <select id="status">
+          <option value="available">上架中</option>
+          <option value="sold">已售出</option>
+        </select>
+      </label>
+      <button id="saveBtn">儲存到資料庫</button>
+      <p id="saveMsg"></p>
+      <button id="logoutBtn" type="button" class="secondary">登出</button>
+    </div>
+
+    <div class="box">
+      <h3>已存郵票清單</h3>
+      <div id="adminList"></div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import { getFirestore, collection, addDoc, getDocs, updateDoc, doc, orderBy, query } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyAfv8HEBwYt982t3sa4f6iocDlWgex7GBM",
+      authDomain: "stamp-shop-22155.firebaseapp.com",
+      projectId: "stamp-shop-22155",
+      storageBucket: "stamp-shop-22155.firebasestorage.app",
+      messagingSenderId: "1068253337645",
+      appId: "1:1068253337645:web:b0bb9e406e37ed9b1200a4"
+    };
+
+    const app = initializeApp(FIREBASE_CONFIG);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    let compressedBase64 = "";
+
+    function compressImage(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = e => {
+          const img = new Image();
+          img.onload = () => {
+            const maxW = 700;
+            const scale = Math.min(1, maxW / img.width);
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+            resolve(canvas.toDataURL("image/jpeg", 0.65));
+          };
+          img.onerror = reject;
+          img.src = e.target.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    document.getElementById("photoInput").addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      compressedBase64 = await compressImage(file);
+      const preview = document.getElementById("preview");
+      preview.src = compressedBase64;
+      preview.classList.remove("hidden");
+    });
+
+    document.getElementById("fillAiBtn").addEventListener("click", () => {
+      try {
+        const raw = document.getElementById("aiJson").value.replace(/```json|```/g, "").trim();
+        const data = JSON.parse(raw);
+        if (data.title) document.getElementById("title").value = data.title;
+        if (data.country) document.getElementById("country").value = data.country;
+        if (data.year) document.getElementById("year").value = data.year;
+        if (data.rarity) document.getElementById("rarity").value = data.rarity;
+        if (data.ebayPriceRef) document.getElementById("ebayPriceRef").value = data.ebayPriceRef;
+      } catch {
+        alert("JSON 格式不正確，請檢查括號與引號。");
+      }
+    });
+
+    document.getElementById("loginBtn").addEventListener("click", async () => {
+      const msg = document.getElementById("loginMsg");
+      msg.textContent = "登入中...";
+      try {
+        await signInWithEmailAndPassword(auth, email.value.trim(), password.value);
+      } catch (err) {
+        msg.textContent = "登入失敗：" + err.message;
+      }
+    });
+
+    document.getElementById("logoutBtn").addEventListener("click", () => signOut(auth));
+
+    async function loadAdminList() {
+      const snap = await getDocs(query(collection(db, "stamps"), orderBy("createdAt", "desc")));
+      const container = document.getElementById("adminList");
+      container.innerHTML = snap.docs.map(d => {
+        const s = d.data();
+        return `
+          <div class="item">
+            <div><strong>${s.title || "未命名"}</strong>（${s.country || "-"} / ${s.year || "-"}） - ${s.status === "sold" ? "已售出" : "上架中"}</div>
+            <button data-id="${d.id}" data-status="${s.status === "sold" ? "available" : "sold"}" style="width:auto;">
+              改為${s.status === "sold" ? "上架中" : "已售出"}
+            </button>
+          </div>
+        `;
+      }).join("");
+
+      container.querySelectorAll("button").forEach(btn => {
+        btn.addEventListener("click", async () => {
+          await updateDoc(doc(db, "stamps", btn.dataset.id), { status: btn.dataset.status });
+          loadAdminList();
+        });
+      });
+    }
+
+    document.getElementById("saveBtn").addEventListener("click", async () => {
+      const saveMsg = document.getElementById("saveMsg");
+      const titleVal = document.getElementById("title").value.trim();
+      if (!titleVal) { saveMsg.textContent = "請先填寫郵票名稱。"; return; }
+
+      const finalImg = document.getElementById("imageUrl").value.trim() || compressedBase64;
+      await addDoc(collection(db, "stamps"), {
+        title: titleVal,
+        country: document.getElementById("country").value.trim(),
+        year: Number(document.getElementById("year").value) || null,
+        rarity: document.getElementById("rarity").value.trim(),
+        ebayPriceRef: document.getElementById("ebayPriceRef").value.trim(),
+        sellPrice: Number(document.getElementById("sellPrice").value) || null,
+        imageUrl: finalImg,
+        status: document.getElementById("status").value,
+        createdAt: Date.now()
+      });
+
+      saveMsg.textContent = "已儲存！";
+      compressedBase64 = "";
+      document.getElementById("preview").classList.add("hidden");
+      loadAdminList();
+    });
+
+    onAuthStateChanged(auth, (user) => {
+      document.getElementById("loginBox").classList.toggle("hidden", !!user);
+      document.getElementById("appBox").classList.toggle("hidden", !user);
+      if (user) loadAdminList();
+    });
+  </script>
+</body>
+</html>
