@@ -3,26 +3,101 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>郵票小舖測試頁</title>
+  <title>郵票小舖</title>
   <style>
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      max-width: 720px;
-      margin: 40px auto;
-      padding: 0 16px;
-      line-height: 1.6;
-    }
-    .card {
-      border: 1px solid #ddd;
-      border-radius: 10px;
-      padding: 20px;
-    }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; max-width: 1040px; margin: 24px auto; padding: 0 16px; background: #f7f7f7; color: #222; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 20px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+    input, select, button { padding: 8px 12px; border: 1px solid #ccc; border-radius: 8px; background: #fff; font-size: 14px; }
+    button { background: #1a73e8; color: #fff; border: none; cursor: pointer; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+    .card { background: #fff; border-radius: 12px; padding: 14px; box-shadow: 0 2px 8px rgba(0,0,0,.06); display: flex; flex-direction: column; gap: 8px; }
+    .card img { width: 100%; height: 190px; object-fit: contain; background: #fafafa; border-radius: 8px; }
+    .meta { font-size: 13px; color: #555; }
+    .price { font-size: 18px; font-weight: 700; color: #0b57d0; }
+    .btn-link { display: inline-block; text-align: center; text-decoration: none; background: #137333; color: #fff; padding: 8px 12px; border-radius: 8px; margin-top: auto; }
   </style>
 </head>
 <body>
-  <div class="card">
-    <h1>郵票小舖（測試上線）</h1>
-    <p>如果你看到這段文字，代表 GitHub Pages 已經成功運作。</p>
+  <header>
+    <h1>郵票小舖</h1>
+    <a href="./admin.html">後台管理</a>
+  </header>
+
+  <div class="controls">
+    <input id="q" type="search" placeholder="搜尋名稱或稀有度..." />
+    <select id="country"><option value="">全部國家</option></select>
+    <input id="year" type="number" placeholder="年份" style="width: 110px;" />
   </div>
+
+  <div id="list" class="grid">載入中...</div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getFirestore, collection, getDocs, query, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    const FIREBASE_CONFIG = {
+      apiKey: "貼上你的 apiKey",
+      authDomain: "stamp-shop-22155.firebaseapp.com",
+      projectId: "stamp-shop-22155",
+      storageBucket: "stamp-shop-22155.firebasestorage.app",
+      messagingSenderId: "1068253337645",
+      appId: "貼上你的 appId"
+    };
+
+    const app = initializeApp(FIREBASE_CONFIG);
+    const db = getFirestore(app);
+    const listEl = document.getElementById("list");
+    const countryEl = document.getElementById("country");
+    const qEl = document.getElementById("q");
+    const yearEl = document.getElementById("year");
+
+    let stamps = [];
+
+    function render() {
+      const kw = qEl.value.trim().toLowerCase();
+      const c = countryEl.value;
+      const y = yearEl.value.trim();
+
+      const filtered = stamps.filter(s => {
+        const hitKw = !kw || (s.title || "").toLowerCase().includes(kw) || (s.rarity || "").toLowerCase().includes(kw);
+        const hitC = !c || s.country === c;
+        const hitY = !y || String(s.year || "") === y;
+        return hitKw && hitC && hitY;
+      });
+
+      if (!filtered.length) {
+        listEl.innerHTML = "<p>目前沒有符合條件的可售郵票。</p>";
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(s => {
+        const mailSubject = encodeURIComponent(`查詢郵票：${s.title || s.id}`);
+        return `
+          <div class="card">
+            ${s.imageUrl ? `<img src="${s.imageUrl}" alt="${s.title || ""}" />` : ""}
+            <strong>${s.title || "未命名郵票"}</strong>
+            <div class="meta">國家：${s.country || "-"}｜年份：${s.year || "-"}</div>
+            <div class="meta">稀有度：${s.rarity || "-"}｜eBay 參考：${s.ebayPriceRef || "-"}</div>
+            <div class="price">售價：${s.sellPrice ? `HK$${s.sellPrice}` : "洽詢"}</div>
+            <a class="btn-link" href="mailto:philippfk@yahoo.com.hk?subject=${mailSubject}">查詢購買</a>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function loadStamps() {
+      const qRef = query(collection(db, "stamps"), where("status", "==", "available"));
+      const snap = await getDocs(qRef);
+      stamps = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+
+      const countries = [...new Set(stamps.map(s => s.country).filter(Boolean))].sort();
+      countryEl.innerHTML = `<option value="">全部國家</option>` + countries.map(c => `<option value="${c}">${c}</option>`).join("");
+      render();
+    }
+
+    [qEl, countryEl, yearEl].forEach(el => el.addEventListener("input", render));
+    loadStamps().catch(() => { listEl.innerHTML = "<p>讀取資料失敗，請檢查 Firestore 規則與設定。</p>"; });
+  </script>
 </body>
 </html>
