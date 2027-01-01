@@ -149,21 +149,47 @@
     }
 
 function extractJsonObject(text) {
-  const cleaned = String(text || "")
-    .replace(/```json|```/gi, "")
-    .replace(/[｛]/g, "{")
-    .replace(/[｝]/g, "}")
-    .replace(/[“”]/g, '"')
-    .trim();
-  const start = cleaned.indexOf("{");
-  const end = cleaned.lastIndexOf("}");
-  if (start === -1 || end === -1 || end <= start) {
-    throw new Error("找不到完整的 { ... } 物件");
-  }
-  const slice = cleaned.slice(start, end + 1).replace(/\r?\n/g, " ");
-  return JSON.parse(slice);
-}
+      const raw = String(text || "").trim();
+      const cleaned = raw
+        .replace(/```json|```/gi, "")
+        .replace(/[｛]/g, "{")
+        .replace(/[｝]/g, "}")
+        .replace(/[“”]/g, '"')
+        .replace(/[‘’]/g, "'")
+        .replace(/[\u200B-\u200D\uFEFF]/g, "");
 
+      const start = cleaned.indexOf("{");
+      const end = cleaned.lastIndexOf("}");
+      if (start !== -1 && end > start) {
+        const candidate = cleaned
+          .slice(start, end + 1)
+          .replace(/\r?\n/g, " ")
+          .replace(/,\s*([}\]])/g, "$1");
+        try {
+          return JSON.parse(candidate);
+        } catch {
+          // 交由下方欄位備援
+        }
+      }
+
+      const pick = (key) => {
+        const m = cleaned.match(new RegExp(`["']?${key}["']?\\s*:\\s*["']?([^"',}\\n]+)`, "i"));
+        return m ? m[1].trim() : "";
+      };
+
+      const fallback = {
+        title: pick("title"),
+        country: pick("country"),
+        year: pick("year"),
+        rarity: pick("rarity"),
+        ebayPriceRef: pick("ebayPriceRef")
+      };
+
+      if (!Object.values(fallback).some(Boolean)) {
+        throw new Error("找不到完整的 { ... } 物件");
+      }
+      return fallback;
+    }
     photoInput.addEventListener("change", async (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
