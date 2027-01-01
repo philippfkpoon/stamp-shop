@@ -149,14 +149,15 @@
     }
 
 function extractJsonObject(text) {
-      const raw = String(text || "").trim();
+      const raw = String(text || "");
       const cleaned = raw
         .replace(/```json|```/gi, "")
         .replace(/[｛]/g, "{")
         .replace(/[｝]/g, "}")
         .replace(/[“”]/g, '"')
         .replace(/[‘’]/g, "'")
-        .replace(/[\u200B-\u200D\uFEFF]/g, "");
+        .replace(/[\u200B-\u200D\uFEFF]/g, "")
+        .trim();
 
       const start = cleaned.indexOf("{");
       const end = cleaned.lastIndexOf("}");
@@ -186,28 +187,25 @@ function extractJsonObject(text) {
       };
 
       if (!Object.values(fallback).some(Boolean)) {
-        throw new Error("找不到完整的 { ... } 物件");
+        throw new Error(`找不到完整物件（長度 ${cleaned.length}）`);
       }
       return fallback;
     }
-    photoInput.addEventListener("change", async (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      compressedBase64 = await compressImage(file);
-      previewEl.src = compressedBase64;
-      previewEl.classList.remove("hidden");
-    });
 
-    document.getElementById("copyPromptBtn").addEventListener("click", async () => {
+    document.getElementById("fillAiBtn").addEventListener("click", () => {
       try {
-        await navigator.clipboard.writeText(STAMP_PROMPT);
-        promptStatusEl.textContent = "已複製提示詞，可直接貼到 AI 對話並附上照片。";
-      } catch {
-        aiJsonInput.value = STAMP_PROMPT;
-        promptStatusEl.textContent = "無法自動複製，已將提示詞填入上方框內，請手動複製。";
+        const data = extractJsonObject(aiJsonInput.value);
+        if (data.title) titleInput.value = data.title;
+        if (data.country) countryInput.value = data.country;
+        if (data.year) yearInput.value = String(data.year).replace(/[^\d]/g, "");
+        if (data.rarity) rarityInput.value = data.rarity;
+        if (data.ebayPriceRef) ebayPriceRefInput.value = data.ebayPriceRef;
+        promptStatusEl.textContent = "已填入表單，請核對後再儲存。";
+      } catch (err) {
+        promptStatusEl.textContent = "解析失敗：" + err.message;
+        alert("JSON 格式不正確：" + err.message);
       }
     });
-
     document.getElementById("fillAiBtn").addEventListener("click", () => {
       try {
         const data = extractJsonObject(aiJsonInput.value);
