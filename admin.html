@@ -192,9 +192,13 @@ function extractJsonObject(text) {
       return fallback;
     }
 
-    document.getElementById("fillAiBtn").addEventListener("click", () => {
+   document.getElementById("fillAiBtn").addEventListener("click", () => {
       try {
-        const data = extractJsonObject(aiJsonInput.value);
+        const boxes = document.querySelectorAll("#aiJson");
+        const box = boxes[boxes.length - 1] || aiJsonInput;
+        const rawText = (box && ("value" in box ? box.value : "")) || box?.textContent || "";
+
+        const data = extractJsonObject(rawText);
         if (data.title) titleInput.value = data.title;
         if (data.country) countryInput.value = data.country;
         if (data.year) yearInput.value = String(data.year).replace(/[^\d]/g, "");
