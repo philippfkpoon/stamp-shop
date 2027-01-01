@@ -148,19 +148,21 @@
       });
     }
 
-    function extractJsonObject(text) {
-      const cleaned = text
-        .replace(/```json|```/gi, "")
-        .replace(/[“”]/g, '"')
-        .trim();
-      const start = cleaned.indexOf("{");
-      const end = cleaned.lastIndexOf("}");
-      if (start === -1 || end === -1 || end <= start) {
-        throw new Error("找不到 JSON 物件");
-      }
-      const slice = cleaned.slice(start, end + 1).replace(/\r?\n/g, " ");
-      return JSON.parse(slice);
-    }
+function extractJsonObject(text) {
+  const cleaned = String(text || "")
+    .replace(/```json|```/gi, "")
+    .replace(/[｛]/g, "{")
+    .replace(/[｝]/g, "}")
+    .replace(/[“”]/g, '"')
+    .trim();
+  const start = cleaned.indexOf("{");
+  const end = cleaned.lastIndexOf("}");
+  if (start === -1 || end === -1 || end <= start) {
+    throw new Error("找不到完整的 { ... } 物件");
+  }
+  const slice = cleaned.slice(start, end + 1).replace(/\r?\n/g, " ");
+  return JSON.parse(slice);
+}
 
     photoInput.addEventListener("change", async (e) => {
       const file = e.target.files?.[0];
