@@ -84,17 +84,17 @@
   </div>
 
   <script type="module">
-  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, collection, addDoc, getDocs, updateDoc, doc, orderBy, query } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import { getFirestore, collection, addDoc, getDocs, updateDoc, doc, orderBy, query } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
     const FIREBASE_CONFIG = {
-      apiKey: "AIzaSyAfv8HEBwYt982t3sa4f6iocDlWgex7GBM",
+      apiKey: "貼上你的 apiKey",
       authDomain: "stamp-shop-22155.firebaseapp.com",
       projectId: "stamp-shop-22155",
       storageBucket: "stamp-shop-22155.firebasestorage.app",
       messagingSenderId: "1068253337645",
-      appId: "1:1068253337645:web:b0bb9e406e37ed9b1200a4",
+      appId: "貼上你的 appId"
     };
 
     const app = initializeApp(FIREBASE_CONFIG);
@@ -149,13 +149,17 @@ import { getFirestore, collection, addDoc, getDocs, updateDoc, doc, orderBy, que
     }
 
     function extractJsonObject(text) {
-      const cleaned = text.replace(/```json|```/gi, "").trim();
+      const cleaned = text
+        .replace(/```json|```/gi, "")
+        .replace(/[“”]/g, '"')
+        .trim();
       const start = cleaned.indexOf("{");
       const end = cleaned.lastIndexOf("}");
       if (start === -1 || end === -1 || end <= start) {
         throw new Error("找不到 JSON 物件");
       }
-      return JSON.parse(cleaned.slice(start, end + 1));
+      const slice = cleaned.slice(start, end + 1).replace(/\r?\n/g, " ");
+      return JSON.parse(slice);
     }
 
     photoInput.addEventListener("change", async (e) => {
@@ -185,8 +189,8 @@ import { getFirestore, collection, addDoc, getDocs, updateDoc, doc, orderBy, que
         if (data.rarity) rarityInput.value = data.rarity;
         if (data.ebayPriceRef) ebayPriceRefInput.value = data.ebayPriceRef;
         promptStatusEl.textContent = "已填入表單，請核對後再儲存。";
-      } catch {
-        alert("JSON 格式不正確，請確認包含完整的 { ... } 與半形雙引號。");
+      } catch (err) {
+        alert("JSON 格式不正確：" + err.message);
       }
     });
 
