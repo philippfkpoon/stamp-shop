@@ -86,7 +86,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
     import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-    import { getFirestore, collection, addDoc, getDocs, updateDoc, doc, orderBy, query } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+    import { getFirestore, collection, addDoc, getDocs, updateDoc, deleteDoc, doc, orderBy, query } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
     const FIREBASE_CONFIG = {
       apiKey: "AIzaSyAfv8HEBwYt982t3sa4f6iocDlWgex7GBM",
@@ -148,16 +148,15 @@
       });
     }
 
-function extractJsonObject(text) {
-      const raw = String(text || "");
+    function extractJsonObject(text) {
+      const raw = String(text || "").trim();
       const cleaned = raw
         .replace(/```json|```/gi, "")
         .replace(/[｛]/g, "{")
         .replace(/[｝]/g, "}")
         .replace(/[“”]/g, '"')
         .replace(/[‘’]/g, "'")
-        .replace(/[\u200B-\u200D\uFEFF]/g, "")
-        .trim();
+        .replace(/[\u200B-\u200D\uFEFF]/g, "");
 
       const start = cleaned.indexOf("{");
       const end = cleaned.lastIndexOf("}");
@@ -192,7 +191,25 @@ function extractJsonObject(text) {
       return fallback;
     }
 
-   document.getElementById("fillAiBtn").addEventListener("click", () => {
+    photoInput.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      compressedBase64 = await compressImage(file);
+      previewEl.src = compressedBase64;
+      previewEl.classList.remove("hidden");
+    });
+
+    document.getElementById("copyPromptBtn").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(STAMP_PROMPT);
+        promptStatusEl.textContent = "已複製提示詞，可直接貼到 AI 對話並附上照片。";
+      } catch {
+        aiJsonInput.value = STAMP_PROMPT;
+        promptStatusEl.textContent = "無法自動複製，已將提示詞填入上方框內，請手動複製。";
+      }
+    });
+
+    document.getElementById("fillAiBtn").addEventListener("click", () => {
       try {
         const boxes = document.querySelectorAll("#aiJson");
         const box = boxes[boxes.length - 1] || aiJsonInput;
@@ -207,19 +224,6 @@ function extractJsonObject(text) {
         promptStatusEl.textContent = "已填入表單，請核對後再儲存。";
       } catch (err) {
         promptStatusEl.textContent = "解析失敗：" + err.message;
-        alert("JSON 格式不正確：" + err.message);
-      }
-    });
-    document.getElementById("fillAiBtn").addEventListener("click", () => {
-      try {
-        const data = extractJsonObject(aiJsonInput.value);
-        if (data.title) titleInput.value = data.title;
-        if (data.country) countryInput.value = data.country;
-        if (data.year) yearInput.value = data.year;
-        if (data.rarity) rarityInput.value = data.rarity;
-        if (data.ebayPriceRef) ebayPriceRefInput.value = data.ebayPriceRef;
-        promptStatusEl.textContent = "已填入表單，請核對後再儲存。";
-      } catch (err) {
         alert("JSON 格式不正確：" + err.message);
       }
     });
@@ -243,16 +247,27 @@ function extractJsonObject(text) {
         return `
           <div class="item">
             <div><strong>${s.title || "未命名"}</strong>（${s.country || "-"} / ${s.year || "-"}） - ${s.status === "sold" ? "已售出" : "上架中"}</div>
-            <button type="button" data-id="${d.id}" data-status="${s.status === "sold" ? "available" : "sold"}" style="width:auto;">
-              改為${s.status === "sold" ? "上架中" : "已售出"}
-            </button>
+            <div style="display:flex; gap:6px;">
+              <button type="button" class="toggle-btn" data-id="${d.id}" data-status="${s.status === "sold" ? "available" : "sold"}" style="width:auto;">
+                改為${s.status === "sold" ? "上架中" : "已售出"}
+              </button>
+              <button type="button" class="secondary del-btn" data-id="${d.id}" style="width:auto;">刪除</button>
+            </div>
           </div>
         `;
       }).join("");
 
-      adminListEl.querySelectorAll("button").forEach(btn => {
+      adminListEl.querySelectorAll(".toggle-btn").forEach(btn => {
         btn.addEventListener("click", async () => {
           await updateDoc(doc(db, "stamps", btn.dataset.id), { status: btn.dataset.status });
+          loadAdminList();
+        });
+      });
+
+      adminListEl.querySelectorAll(".del-btn").forEach(btn => {
+        btn.addEventListener("click", async () => {
+          if (!confirm("確定要刪除這筆郵票資料嗎？")) return;
+          await deleteDoc(doc(db, "stamps", btn.dataset.id));
           loadAdminList();
         });
       });
