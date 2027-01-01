@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="zh-Hant">f
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -208,7 +208,22 @@
         promptStatusEl.textContent = "無法自動複製，已將提示詞填入上方框內，請手動複製。";
       }
     });
+const WORKER_URL = "https://stamp-ai.philippfkpoon.workers.dev";
+const WORKER_TOKEN = "StampShop_2027_SecretKey!";
 
+async function identifyStampWithAI(base64DataUrl, mimeType = "image/jpeg") {
+  const res = await fetch(WORKER_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": `Bearer ${WORKER_TOKEN}`
+    },
+    body: JSON.stringify({ imageBase64: base64DataUrl, mimeType })
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data.rawText || "";
+}
     document.getElementById("fillAiBtn").addEventListener("click", () => {
       try {
         const boxes = document.querySelectorAll("#aiJson");
